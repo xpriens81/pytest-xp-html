@@ -14,18 +14,39 @@ jobs:
 
     steps:
       - name: Checkout repository with full git history
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
           ref: main
 
-      - name: Generate CHANGELOG.md with git-cliff
-        uses: orhun/git-cliff-action@v4
-        id: git-cliff
-        with:
-          config: cliff.toml
-          output: CHANGELOG.md
-          args: --verbose --tag ${{ github.ref_name }}
+      - name: Generate CHANGELOG.md from git log
+        id: notes
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          DATE=$(date -u +"%Y-%m-%d")
+          PREV_TAG=$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || echo "")
+
+          if [ -z "$PREV_TAG" ]; then
+            RANGE="$TAG"
+          else
+            RANGE="${PREV_TAG}..${TAG}"
+          fi
+
+          {
+            echo "## [${VERSION}] - ${DATE}"
+            echo ""
+            git log "$RANGE" --no-merges --pretty=format:"- %s" | grep -v "docs(changelog):" || echo "- Initial release"
+            echo ""
+          } > /tmp/release_notes.md
+
+          if [ ! -f CHANGELOG.md ]; then
+            printf "# Changelog\n\nAll notable changes to \`pytest-xp-html\` will be documented in this file.\n\n" > CHANGELOG.md
+          fi
+
+          # Prepend new release notes below header
+          awk 'NR<=4{print; next} NR==5{system("cat /tmp/release_notes.md"); print ""; next} {print}' CHANGELOG.md > /tmp/CHANGELOG.new
+          mv /tmp/CHANGELOG.new CHANGELOG.md
 
       - name: Commit updated CHANGELOG.md to main
         run: |
@@ -40,4 +61,5 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          body: ${{ steps.git-cliff.outputs.content }}
+          body_path: /tmp/release_notes.md
+          generate_release_notes: true
