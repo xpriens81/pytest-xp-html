@@ -32,7 +32,7 @@ jobs:
         run: python -m pytest -v
 
       - name: Upload sample HTML reports as artifact
-        if: matrix.python-version == '3.12'
+        if: matrix.python-version == '3.13'
         uses: actions/upload-artifact@v7
         with:
           name: xp-html-sample-reports

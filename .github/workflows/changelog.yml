@@ -20,7 +20,7 @@ jobs:
           ref: main
 
       - name: Generate CHANGELOG.md with git-cliff
-        uses: orhun/git-cliff-action@v3
+        uses: orhun/git-cliff-action@v4
         id: git-cliff
         with:
           config: cliff.toml
