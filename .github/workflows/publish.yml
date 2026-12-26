@@ -1,0 +1,76 @@
+name: Publish to PyPI (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target repository (pypi or testpypi)"
+        required: true
+        default: "pypi"
+        type: choice
+        options:
+          - pypi
+          - testpypi
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.event.inputs.target }}
+      url: ${{ github.event.inputs.target == 'pypi' && 'https://pypi.org' || 'https://pypi.org' }}
+
+    permissions:
+      id-token: write   # Required for PyPI Trusted Publishing (OIDC)
+      contents: read
+
+    steps:
+      - name: Checkout SHA-256 main branch
+        run: |
+          git init --object-format=sha256
+          git remote add origin "https://x-access-token:${{ github.token }}@https://github.com{{ github.repository }}.git"
+          git fetch --depth=0 origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
+          git checkout -B main origin/main
+
+      - name: Verify version tag matches pyproject.toml on main
+        run: |
+          VERSION=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          TAG="v${VERSION}"
+          echo "Detected version ${VERSION} (expected tag: ${TAG})"
+
+          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Error: Tag ${TAG} does not exist yet. Create and push ${TAG} before publishing."
+            exit 1
+          fi
+
+          if ! git merge-base --is-ancestor "$TAG" origin/main; then
+            echo "Error: Tag ${TAG} is not on the main branch."
+            exit 1
+          fi
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install build & test dependencies
+        run: |
+          python -m pip install --upgrade pip build twine
+          python -m pip install -e .
+
+      - name: Run pytest suite
+        run: python -m pytest -v
+
+      - name: Build and verify distribution
+        run: |
+          python -m build
+          twine check dist/*
+
+      - name: Publish to PyPI
+        if: github.event.inputs.target == 'pypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+      - name: Publish to TestPyPI
+        if: github.event.inputs.target == 'testpypi'
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://pypi.org
