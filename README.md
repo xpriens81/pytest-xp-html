@@ -9,7 +9,7 @@
 ## Report Preview
 
 <p align="center">
-  <img src="https://githubusercontent.com/xpriens81/pytest-xp-html/main/assets/report-preview.png" alt="pytest-xp-html Report Preview" width="760" />
+  <img src="https://github.com/xpriens81/pytest-xp-html/blob/main/assets/report-preview.png?raw=true" alt="pytest-xp-html Report Preview" width="760" />
 </p>
 
 <p align="center">
