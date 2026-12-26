@@ -17,19 +17,18 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: ${{ github.event.inputs.target }}
-      url: ${{ github.event.inputs.target == 'pypi' && 'https://pypi.org' || 'https://pypi.org' }}
+      url: ${{ github.event.inputs.target == 'pypi' && 'https://pypi.org' || 'https://test.pypi.org' }}
 
     permissions:
       id-token: write   # Required for PyPI Trusted Publishing (OIDC)
       contents: read
 
     steps:
-      - name: Checkout SHA-256 main branch
-        run: |
-          git init --object-format=sha256
-          git remote add origin "https://x-access-token:${{ github.token }}@github.com{{ github.repository }}.git"
-          git fetch origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
-          git checkout -B main origin/main
+      - name: Checkout main branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0   # full history and tags for the tag check
 
       - name: Verify version tag matches pyproject.toml on main
         run: |
@@ -47,6 +46,9 @@ jobs:
             exit 1
           fi
 
+          # Build exactly the tagged commit, not whatever is newest on main
+          git checkout "$TAG"
+
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
@@ -54,7 +56,7 @@ jobs:
 
       - name: Install build & test dependencies
         run: |
-          python -m pip install --upgrade pip build twine
+          python -m pip install --upgrade pip build twine pytest
           python -m pip install -e .
 
       - name: Run pytest suite
@@ -73,4 +75,4 @@ jobs:
         if: github.event.inputs.target == 'testpypi'
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
-          repository-url: https://pypi.org
+          repository-url: https://test.pypi.org/legacy/
