@@ -1,0 +1,32 @@
+# AGENTS.md — Developer & AI Agent Guidelines for `pytest-xp-html`
+
+## Project Overview
+`pytest-xp-html` is a zero-external-dependency `pytest` plugin (registered via the `pytest11` entry point) that generates structured, color-coded HTML reports and inline-CSS HTML email summaries grouped by `Module` and `Area`.
+
+## Repository Layout
+- `pyproject.toml`: Package metadata, `hatchling` build config, `[project.urls]`, and `pytest11` entry point (`xp_html = "pytest_xp_html.plugin"`).
+- `src/pytest_xp_html/__init__.py`: Package version string.
+- `src/pytest_xp_html/plugin.py`: CLI flags (`--xp-html`, `--xp-email`, `--xp-env`), `pytest.ini` options (`xp_env`, `xp_env_var`), environment resolution, 3-tier folder inference, `xp_info` fixture, and `XPReportCollector` hooks.
+- `src/pytest_xp_html/renderer.py`: Dual HTML renderers (`render_wize_html` for browser, `render_wize_email` for email clients).
+- `tests/test_xp_html.py`: Self-test suite verifying plugin behavior, environment resolution, folder inference, and `xp_info` hooks using `pytester`.
+- `tests/test_xp_html_file.py`: Structural DOM and 6-column table geometry tests (including `rowspan` alignment and inline-CSS email compliance) plus visual sample report generation.
+
+## Architectural Rules & Constraints
+1. **Zero Runtime Dependencies:** Do not add third-party dependencies beyond `pytest>=7.0.0`. Keep HTML generation pure Python (`html.escape` + string templates).
+2. **Email Client Compatibility:** `render_wize_email` must use pure `<table>` elements, `bgcolor` attributes, and inline `style` strings. Never use `<script>`, `<style>` classes, flexbox, or CSS grid in the email renderer. For rounded corners in email tables, use `border-collapse: separate; border-spacing: 0;` with explicit `border-radius` on outer `<table>` and top/bottom banner `<td>` cells.
+3. **XSS & URL Safety:**
+   - Always pass user-supplied strings (`module`, `area`, `tc`, `description`, `comments`, `env_name`, `url`) through `html.escape(...)` before interpolating into HTML.
+   - Only render `Status` as an `<a href="...">` hyperlink when `xp_info.url` starts with `http://` or `https://`; ignore empty or non-HTTP(S) values.
+4. **Pytest Hook Lifecycle:**
+   - Capture test outcomes in `pytest_runtest_makereport` (`hookwrapper=True`) so both `item` metadata (`markers`, `path`/`fspath`, `callspec`, `_xp_ctx`) and `report` outcomes (`when`, `outcome`, `duration`, `longrepr`) are accessible together.
+   - Only record terminal phases: `when == "call"`, `when == "setup"` when `failed` or `skipped`, and `when == "teardown"` when `failed`.
+   - Guard collector registration with `not hasattr(config, "workerinput")` to avoid duplicate file writes under `pytest-xdist`.
+5. **TC Auto-Numbering Contract:** Auto-generated `TC` IDs (`TC001`, `TC002`, ...) reset to `TC001` at the start of every `(module, area)` group and increment sequentially for each test execution row in that area unless explicitly provided via `@pytest.mark.xp(tc=...)` or `xp_info.tc`. Both `plugin.py` and `renderer.py` enforce this per-area fallback counter.
+6. **6-Column Table Geometry:** Every module table must maintain a strict 6-column grid (`Area`, `TC Name`, `Desc`, `ExecTime`, `Status`, `Comments`) where consecutive rows in the same `Area` merge vertically using `<td rowspan="N">`.
+
+## Running Tests & Building
+```bash
+python -m pip install -e .
+python -m pytest
+python -m build
+```

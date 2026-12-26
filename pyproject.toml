@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pytest-xp-html"
+version = "0.1.0"
+description = "XP: Structured, developer-experience HTML & email reports for pytest"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+    { name = "xpriens81", email = "arawat.apple@gmail.com" }
+]
+keywords = ["pytest", "html", "report", "testing", "email", "qa"]
+classifiers = [
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = [
+    "pytest>=7.0.0",
+]
+
+[project.entry-points."pytest11"]
+xp_html = "pytest_xp_html.plugin"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pytest_xp_html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[project.urls]
+Homepage = "https://github.com/xpriens81/pytest-xp-html"
+Repository = "https://github.com/xpriens81/pytest-xp-html"
+Issues = "https://github.com/xpriens81/pytest-xp-html/issues"
+Changelog = "https://github.com/xpriens81/pytest-xp-html/releases"

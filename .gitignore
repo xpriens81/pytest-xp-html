@@ -1,0 +1,11 @@
+__pycache__/
+dist/
+build/
+*.egg-info/
+.venv/
+venv/
+reports/
+*report*.html
+*email*.html
+PROMPT*.md
+prompt*.md
