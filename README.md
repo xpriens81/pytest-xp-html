@@ -1,8 +1,20 @@
 # pytest-xp-html
 
-**Anubhav (XP):** Structured, developer-experience HTML & inline-CSS email reports for `pytest`.
+**XP-HTML:** Structured, developer-experience HTML & inline-CSS email reports for `pytest`.
 
 `pytest-xp-html` organizes test runs into clean, rounded, color-coded module tables (`GREEN` / `RED` / `AMBER`) with `rowspan`-grouped test areas, per-area auto-numbering (`TC001`, `TC002`, ...), parameterized descriptions, clickable status URLs, and Outlook/Gmail-compatible HTML email summaries—all with zero external runtime dependencies.
+
+---
+
+## Report Preview
+
+<p align="center">
+  <img src="https://githubusercontent.com/xpriens81/pytest-xp-html/main/assets/report-preview.png" alt="pytest-xp-html Report Preview" width="760" />
+</p>
+
+<p align="center">
+  <em>Color-coded module banners (<code>GREEN</code> / <code>RED</code> / <code>AMBER</code>), <code>rowspan</code>-grouped test areas, per-area <code>TC</code> numbering, <code>Expected vs. Got</code> diagnostics, and clickable <code>Status</code> URLs.</em>
+</p>
 
 ---
 
