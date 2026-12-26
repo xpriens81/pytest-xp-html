@@ -27,7 +27,7 @@ jobs:
       - name: Checkout SHA-256 main branch
         run: |
           git init --object-format=sha256
-          git remote add origin "https://x-access-token:${{ github.token }}@https://github.com{{ github.repository }}.git"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com{{ github.repository }}.git"
           git fetch origin "+refs/heads/*:refs/remotes/origin/*" "+refs/tags/*:refs/tags/*"
           git checkout -B main origin/main
 
