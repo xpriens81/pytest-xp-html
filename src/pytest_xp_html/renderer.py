@@ -64,6 +64,17 @@ def _group_results(results: List[dict]) -> Dict[str, Dict[str, List[dict]]]:
     return modules
 
 
+def _render_desc_cell(desc: str) -> str:
+    lines = desc.splitlines()
+    if len(lines) <= 1:
+        return html.escape(desc)
+    escaped_lines = [html.escape(lines[0])] + [
+        f'<span style="color:#475569;font-size:12px;">{html.escape(line)}</span>'
+        for line in lines[1:]
+    ]
+    return "<br/>".join(escaped_lines)
+
+
 def render_wize_html(results: List[dict], total_duration: float, env_name: str) -> str:
     modules = _group_results(results)
     all_statuses = [r["status"] for r in results]
@@ -95,7 +106,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str) 
                 <tr>
                   {area_td}
                   <td class="tc-cell">{html.escape(tc_val)}</td>
-                  <td>{html.escape(t['description'])}</td>
+                  <td>{_render_desc_cell(t['description'])}</td>
                   <td class="time-cell">{t['duration']}sec</td>
                   <td class="status-cell {status_cls}">{status_html}</td>
                   <td>{html.escape(t['comments'])}</td>
@@ -207,7 +218,7 @@ def render_wize_email(results: List[dict], total_duration: float, env_name: str)
                 <tr>
                   {area_td}
                   <td align="center" style="border:1px solid #cbd5e1;padding:8px;font-size:13px;">{html.escape(tc_val)}</td>
-                  <td style="border:1px solid #cbd5e1;padding:8px;font-size:13px;">{html.escape(t['description'])}</td>
+                  <td style="border:1px solid #cbd5e1;padding:8px;font-size:13px;">{_render_desc_cell(t['description'])}</td>
                   <td align="center" style="border:1px solid #cbd5e1;padding:8px;font-size:13px;">{t['duration']}sec</td>
                   <td align="center" style="border:1px solid #cbd5e1;padding:8px;font-size:13px;{st_style}">{status_html}</td>
                   <td style="border:1px solid #cbd5e1;padding:8px;font-size:13px;">{html.escape(t['comments'])}</td>

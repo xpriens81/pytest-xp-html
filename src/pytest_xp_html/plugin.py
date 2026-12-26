@@ -23,7 +23,7 @@ _ENV_CANDIDATES = (
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:
-    group = parser.getgroup("xp-html", "Anubhav XP HTML & Email Reporting")
+    group = parser.getgroup("xp-html", "XP HTML & Email Reporting")
     group.addoption(
         "--xp-html",
         action="store",
@@ -121,6 +121,23 @@ def xp_info(request: pytest.FixtureRequest) -> XPTestContext:
     ctx = XPTestContext()
     request.node._xp_ctx = ctx
     return ctx
+
+
+def _truncate_param(val: object, max_len: int = 12) -> str:
+    text = str(val).strip()
+    return text if len(text) <= max_len else f"{text[:max_len - 1]}…"
+
+
+def _format_default_desc(item: pytest.Item, params: dict) -> str:
+    base = getattr(item, "originalname", None) or item.name.split("[")[0]
+    if params:
+        formatted_params = " | ".join(_truncate_param(v) for v in params.values())
+        return f"{base}\n[{formatted_params}]"
+    if "[" in item.name and item.name.endswith("]"):
+        raw_params = item.name.split("[", 1)[1][:-1]
+        parts = [_truncate_param(p) for p in raw_params.split("-")]
+        return f"{base}\n[{' | '.join(parts)}]"
+    return item.name
 
 
 def _safe_format(template: Optional[str], params: dict) -> str:
@@ -239,7 +256,8 @@ class XPReportCollector:
         base_func = item.nodeid.split("[")[0]
 
         raw_desc = (ctx.desc if ctx and ctx.desc else None) or kwargs.get("desc")
-        description = _safe_format(raw_desc, params) if raw_desc else item.name
+        # description = _safe_format(raw_desc, params) if raw_desc else item.name
+        description = _safe_format(raw_desc, params) if raw_desc else _format_default_desc(item, params)
         resolved_url = ctx.url.strip() if (ctx and ctx.url) else ""
 
         if report.failed:
