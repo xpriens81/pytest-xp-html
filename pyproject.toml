@@ -7,7 +7,7 @@ name = "pytest-xp-html"
 version = "0.1.0"
 description = "XP: Structured, developer-experience HTML & email reports for pytest"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "MIT" }
 authors = [
     { name = "xpriens81", email = "arawat.apple@gmail.com" }
