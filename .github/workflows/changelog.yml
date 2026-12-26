@@ -24,7 +24,7 @@ jobs:
         id: git-cliff
         with:
           config: cliff.toml
-          args: --verbose --tag ${{ github.ref_name }} -o CHANGELOG.md
+          args: --verbose --tag ${{ github.ref_name }}
         env:
           OUTPUT: CHANGELOG.md
 
