@@ -143,4 +143,4 @@ Contributions, bug reports, and feature requests are welcome!
 
 ## License
 
-MIT
+GNU General Public License v3.0 (GPL-3.0) — see the [LICENSE](LICENSE) file for details.
