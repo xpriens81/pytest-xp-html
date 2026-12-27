@@ -83,7 +83,8 @@ def pytest_configure(config: pytest.Config) -> None:
     html_path = config.getoption("xp_html_path")
     email_path = config.getoption("xp_email_path")
 
-    if (html_path or email_path) and not hasattr(config, "workerinput"):
+    # Registered on xdist workers too: they build rows, the controller writes files.
+    if html_path or email_path:
         env_name = _resolve_environment(config)
         config._xp_reporter = XPReportCollector(html_path, email_path, env_name)
         config.pluginmanager.register(config._xp_reporter, "xp_reporter_instance")
@@ -218,13 +219,17 @@ class XPReportCollector:
         self.results: List[dict] = []
         self.start_time = time.time()
         self._area_counters: Dict[Tuple[str, str], int] = defaultdict(int)
-        self._func_tc_map: Dict[Tuple[str, str, str], str] = {}
 
     def _resolve_tc_no(self, module: str, area: str, explicit_tc: str) -> str:
         if explicit_tc:
             return explicit_tc
         self._area_counters[(module, area)] += 1
         return f"TC{self._area_counters[(module, area)]:03d}"
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        # Every xdist worker collects the same list, so this index is stable.
+        for index, item in enumerate(session.items):
+            item._xp_order = index
 
     @pytest.hookimpl(hookwrapper=True)
     def pytest_runtest_makereport(self, item: pytest.Item, call: pytest.CallInfo):
@@ -252,8 +257,6 @@ class XPReportCollector:
 
         raw_tc = (ctx.tc if ctx and ctx.tc else None) or kwargs.get("tc", "")
         explicit_tc = _safe_format(raw_tc, params)
-        tc_no = self._resolve_tc_no(module, area, explicit_tc)
-        base_func = item.nodeid.split("[")[0]
 
         raw_desc = (ctx.desc if ctx and ctx.desc else None) or kwargs.get("desc")
         # description = _safe_format(raw_desc, params) if raw_desc else item.name
@@ -277,18 +280,47 @@ class XPReportCollector:
         else:
             comment = "Executed Successfully"
 
-        self.results.append({
+        # Custom report attributes are serialized from xdist workers to the controller.
+        report.xp_row = {
+            "order": getattr(item, "_xp_order", 0),
             "module": module,
             "area": area,
-            "tc": tc_no,
+            "tc": explicit_tc,
             "description": description,
             "duration": round(report.duration, 2),
             "status": status,
             "comments": comment,
             "url": resolved_url,
-        })
+        }
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        row = getattr(report, "xp_row", None)
+        if row:
+            self.results.append(dict(row))
+        elif report.failed and report.when == "???":
+            # xdist reports a crashed worker this way, without running our hook.
+            self.results.append({
+                "order": float("inf"),
+                "module": "Crashed",
+                "area": "Worker",
+                "tc": "",
+                "description": report.nodeid,
+                "duration": 0,
+                "status": "FAIL",
+                "comments": "Worker crashed while running this test",
+                "url": "",
+            })
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
+        if hasattr(session.config, "workerinput"):
+            return
+
+        # Parallel results arrive in completion order: sort, then number.
+        self.results.sort(key=lambda r: r["order"])
+        self._area_counters.clear()
+        for row in self.results:
+            row["tc"] = self._resolve_tc_no(row["module"], row["area"], row["tc"])
+
         total_duration = round(time.time() - self.start_time, 2)
 
         if self.html_path:

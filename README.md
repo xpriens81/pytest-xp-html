@@ -26,6 +26,7 @@
 - **Zero-Config Folder Inference:** Deduces `Module` and `Area` automatically from your `tests/` directory structure when `@pytest.mark.xp` is omitted.
 - **Parameterized Descriptions & Smart Comments:** Interpolates `{param}` values from `@pytest.mark.parametrize`, extracts `Expected: X, Got: Y` automatically on assertion failures, and supports custom notes via the `xp_info` fixture.
 - **Clickable Status URLs:** Turns `PASS`, `FAIL`, or `WARN` into a direct hyperlink whenever `xp_info.url` is provided.
+- **Parallel Runs:** Works with `pytest-xdist` (`pytest -n 4`), with the same row order and `TC` numbers as a serial run. `pytest-xdist` is optional.
 - **Automatic Environment Resolution:** Detects your target environment from CLI flags, `pytest.ini`, or standard CI/OS variables without redundant command-line arguments.
 
 ---
