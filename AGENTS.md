@@ -20,8 +20,8 @@
 4. **Pytest Hook Lifecycle:**
    - Capture test outcomes in `pytest_runtest_makereport` (`hookwrapper=True`) so both `item` metadata (`markers`, `path`/`fspath`, `callspec`, `_xp_ctx`) and `report` outcomes (`when`, `outcome`, `duration`, `longrepr`) are accessible together.
    - Only record terminal phases: `when == "call"`, `when == "setup"` when `failed` or `skipped`, and `when == "teardown"` when `failed`.
-   - Guard collector registration with `not hasattr(config, "workerinput")` to avoid duplicate file writes under `pytest-xdist`.
-5. **TC Auto-Numbering Contract:** Auto-generated `TC` IDs (`TC001`, `TC002`, ...) reset to `TC001` at the start of every `(module, area)` group and increment sequentially for each test execution row in that area unless explicitly provided via `@pytest.mark.xp(tc=...)` or `xp_info.tc`. Both `plugin.py` and `renderer.py` enforce this per-area fallback counter.
+   - Under `pytest-xdist`, the collector is registered on workers and the controller. Workers attach each row to `report.xp_row`; `pytest_runtest_logreport` collects rows; only the controller (no `config.workerinput`) sorts them and writes files. `pytest-xdist` stays optional.
+5. **TC Auto-Numbering Contract:** Auto-generated `TC` IDs (`TC001`, `TC002`, ...) reset to `TC001` at the start of every `(module, area)` group and increment sequentially for each test execution row in that area unless explicitly provided via `@pytest.mark.xp(tc=...)` or `xp_info.tc`. `plugin.py` assigns them on the controller after sorting by collection order; `renderer.py` keeps the same fallback.
 6. **6-Column Table Geometry:** Every module table must maintain a strict 6-column grid (`Area`, `TC Name`, `Desc`, `ExecTime`, `Status`, `Comments`) where consecutive rows in the same `Area` merge vertically using `<td rowspan="N">`.
 
 ## Running Tests & Building
