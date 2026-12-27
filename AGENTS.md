@@ -29,4 +29,5 @@
 python -m pip install -e .
 python -m pytest
 python -m build
+twine check dist/*
 ```

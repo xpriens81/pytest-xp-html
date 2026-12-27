@@ -1,6 +1,6 @@
 # pytest-xp-html
 
-**XP-HTML:** Structured, developer-experience HTML & inline-CSS email reports for `pytest`.
+**A pytest HTML report plugin** for readable test reports and email-ready test summaries.
 
 `pytest-xp-html` organizes test runs into clean, rounded, color-coded module tables (`GREEN` / `RED` / `AMBER`) with `rowspan`-grouped test areas, per-area auto-numbering (`TC001`, `TC002`, ...), parameterized descriptions, clickable status URLs, and Outlook/Gmail-compatible HTML email summaries—all with zero external runtime dependencies.
 
@@ -20,7 +20,7 @@
 
 ## Features
 
-- **Dual Standalone Outputs:** Generates both an interactive browser report (`--xp-html`) and an Outlook/Gmail-compatible inline-CSS email summary (`--xp-email`).
+- **Dual Standalone Outputs:** Generates both a standalone browser report (`--xp-html`) and an Outlook/Gmail-compatible inline-CSS email summary (`--xp-email`).
 - **Color-Coded Module & Status Banners:** Automatically evaluates `PASS` (`GREEN`), `FAIL` (`RED`), and `WARN` (`AMBER`) across modules and individual test rows.
 - **Rowspan Area Grouping & Per-Area TC Numbering:** Groups consecutive tests under the same `Area` vertically via `<td rowspan="N">` and auto-numbers `TC001, TC002...` resetting at the start of every `(Module, Area)` group.
 - **Zero-Config Folder Inference:** Deduces `Module` and `Area` automatically from your `tests/` directory structure when `@pytest.mark.xp` is omitted.
@@ -110,7 +110,7 @@ def test_new_order_warn(xp_info):
 Clone the repository and install it in editable mode alongside the packaging tools:
 
 ```bash
-git clone https://github.com<your-github-username>/pytest-xp-html.git
+git clone https://github.com/xpriens81/pytest-xp-html.git
 cd pytest-xp-html
 
 python -m venv .venv
