@@ -5,6 +5,8 @@ build/
 .venv/
 venv/
 reports/
+tests_demo/
+test-results/
 *report*.html
 *email*.html
 PROMPT*.md

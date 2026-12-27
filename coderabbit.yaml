@@ -1,0 +1,18 @@
+reviews:
+  profile: chill
+  poem: false
+  high_level_summary: true
+  request_changes_workflow: false
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Comment only on problems in the changed lines that could cause a major
+        issue: crashes, wrong or missing test results, broken public options,
+        security holes, leaked secrets, or a new runtime dependency.
+        Do not comment on style, naming, variable use, docstrings, refactoring
+        or "could be better" suggestions. If there is no major issue, say so.
+    - path: "src/pytest_xp_html/**"
+      instructions: |
+        Also check that it still works with and without pytest-xdist, that
+        user-supplied values are HTML-escaped, and that pytest>=7.0.0 remains
+        the only runtime dependency.

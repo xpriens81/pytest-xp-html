@@ -45,7 +45,7 @@ def test_healthcheck():
     report_file = pytester.path / "out" / "report.html"
     email_file = pytester.path / "out" / "email.html"
 
-    result = pytester.runpytest(
+    result = pytester.runpytest_subprocess(
         f"--xp-html={report_file}",
         f"--xp-email={email_file}",
     )
@@ -91,7 +91,7 @@ def test_auth_states(userId, expectedState):
     )
 
     report_file = pytester.path / "report.html"
-    result = pytester.runpytest(f"--xp-html={report_file}")
+    result = pytester.runpytest_subprocess(f"--xp-html={report_file}")
     assert result.ret == 0
 
     content = report_file.read_text(encoding="utf-8")
@@ -132,7 +132,7 @@ def test_skipped_case():
 
     report_file = pytester.path / "report.html"
     email_file = pytester.path / "email.html"
-    result = pytester.runpytest(
+    result = pytester.runpytest_subprocess(
         f"--xp-html={report_file}",
         f"--xp-email={email_file}",
     )
@@ -174,7 +174,7 @@ def test_warn(xp_info):
     )
 
     report_file = pytester.path / "report.html"
-    result = pytester.runpytest(f"--xp-html={report_file}")
+    result = pytester.runpytest_subprocess(f"--xp-html={report_file}")
     assert result.ret == 0
 
     content = report_file.read_text(encoding="utf-8")
@@ -203,18 +203,18 @@ xp_env = INI_FALLBACK
     )
     monkeypatch.setenv("CUSTOM_STAGE", "STAGING-LINKED")
     r1 = pytester.path / "r1.html"
-    pytester.runpytest(f"--xp-html={r1}")
+    pytester.runpytest_subprocess(f"--xp-html={r1}")
     assert "Environment: <strong>STAGING-LINKED</strong>" in r1.read_text(encoding="utf-8")
 
     # 2. CLI --xp-env overrides xp_env_var
     r2 = pytester.path / "r2.html"
-    pytester.runpytest(f"--xp-html={r2}", "--xp-env=PROD-CLI")
+    pytester.runpytest_subprocess(f"--xp-html={r2}", "--xp-env=PROD-CLI")
     assert "Environment: <strong>PROD-CLI</strong>" in r2.read_text(encoding="utf-8")
 
     # 3. Unset CUSTOM_STAGE -> falls back to xp_env in pytest.ini
     monkeypatch.delenv("CUSTOM_STAGE")
     r3 = pytester.path / "r3.html"
-    pytester.runpytest(f"--xp-html={r3}")
+    pytester.runpytest_subprocess(f"--xp-html={r3}")
     assert "Environment: <strong>INI_FALLBACK</strong>" in r3.read_text(encoding="utf-8")
 
 
@@ -235,7 +235,7 @@ def test_xss(xp_info):
     )
 
     report_file = pytester.path / "report.html"
-    result = pytester.runpytest(f"--xp-html={report_file}", "--xp-env=UAT&1")
+    result = pytester.runpytest_subprocess(f"--xp-html={report_file}", "--xp-env=UAT&1")
     assert result.ret == 0
 
     content = report_file.read_text(encoding="utf-8")

@@ -206,6 +206,28 @@ def _extract_failure_comment(longrepr: object) -> str:
     return "Execution Failed"
 
 
+def _find_traces(item: pytest.Item, report: pytest.TestReport) -> List[str]:
+    """Playwright trace files for a test, relative to where pytest was run."""
+    found = [str(v) for k, v in report.user_properties if k == "playwright_trace"]
+    if not found:
+        # pytest-playwright < 0.10.0: look in the test's own output folder.
+        output = (getattr(item, "funcargs", None) or {}).get("output_path")
+        if output:
+            found = [str(p) for p in sorted(Path(output).glob("trace*.zip"))]
+
+    base = str(item.config.invocation_params.dir)
+    traces: List[str] = []
+    for raw in found:
+        try:
+            rel = os.path.relpath(os.path.join(base, raw), base)
+        except ValueError:  # another Windows drive: never expose the full path
+            rel = os.path.join(Path(raw).parent.name, Path(raw).name)
+        rel = Path(rel).as_posix()
+        if rel not in traces:
+            traces.append(rel)
+    return traces
+
+
 class XPReportCollector:
     def __init__(
         self,
@@ -235,6 +257,12 @@ class XPReportCollector:
     def pytest_runtest_makereport(self, item: pytest.Item, call: pytest.CallInfo):
         outcome = yield
         report = outcome.get_result()
+
+        # Traces are saved during teardown, after the test's row is created.
+        if report.when == "teardown":
+            traces = _find_traces(item, report)
+            if traces:
+                report.xp_traces = traces
 
         is_terminal_phase = (
             report.when == "call"
@@ -282,6 +310,7 @@ class XPReportCollector:
 
         # Custom report attributes are serialized from xdist workers to the controller.
         report.xp_row = {
+            "nodeid": report.nodeid,
             "order": getattr(item, "_xp_order", 0),
             "module": module,
             "area": area,
@@ -310,6 +339,14 @@ class XPReportCollector:
                 "comments": "Worker crashed while running this test",
                 "url": "",
             })
+
+        traces = getattr(report, "xp_traces", None)
+        if traces:
+            for row in self.results:
+                if (row.get("nodeid") == report.nodeid and row["status"] == "FAIL"
+                        and not row.get("traced")):
+                    row["comments"] += "".join(f"\nTraceLog: {t}" for t in traces)
+                    row["traced"] = True
 
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
         if hasattr(session.config, "workerinput"):

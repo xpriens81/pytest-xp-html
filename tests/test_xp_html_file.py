@@ -98,7 +98,7 @@ def test_api_order_warn(xp_info):
     )
 
     report_file = pytester.path / "report.html"
-    result = pytester.runpytest(f"--xp-html={report_file}", "--xp-env=UAT")
+    result = pytester.runpytest_subprocess(f"--xp-html={report_file}", "--xp-env=UAT")
     assert result.ret == 1
     assert report_file.exists()
 
@@ -141,7 +141,7 @@ def test_health():
     )
 
     email_file = pytester.path / "email.html"
-    result = pytester.runpytest(f"--xp-email={email_file}", "--xp-env=PROD")
+    result = pytester.runpytest_subprocess(f"--xp-email={email_file}", "--xp-env=PROD")
     assert result.ret == 0
     assert email_file.exists()
 
@@ -170,7 +170,7 @@ def test_empty_session_generates_valid_html_files(pytester: pytest.Pytester) -> 
     report_file = pytester.path / "empty_report.html"
     email_file = pytester.path / "empty_email.html"
 
-    result = pytester.runpytest(f"--xp-html={report_file}", f"--xp-email={email_file}")
+    result = pytester.runpytest_subprocess(f"--xp-html={report_file}", f"--xp-email={email_file}")
     assert result.ret == 5  # pytest exit code 5 = no tests collected
     assert report_file.exists()
     assert email_file.exists()
@@ -217,7 +217,7 @@ def test_api_refund():
     sample_html = out_dir / "sample_report.html"
     sample_email = out_dir / "sample_email.html"
 
-    result = pytester.runpytest(
+    result = pytester.runpytest_subprocess(
         f"--xp-html={sample_html}",
         f"--xp-email={sample_email}",
         "--xp-env=UAT",
@@ -254,7 +254,7 @@ def test_without_url():
     report_file = pytester.path / "url_report.html"
     email_file = pytester.path / "url_email.html"
 
-    result = pytester.runpytest(f"--xp-html={report_file}", f"--xp-email={email_file}")
+    result = pytester.runpytest_subprocess(f"--xp-html={report_file}", f"--xp-email={email_file}")
     assert result.ret == 1
 
     for output_path in (report_file, email_file):

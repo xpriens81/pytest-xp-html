@@ -24,6 +24,10 @@
 5. **TC Auto-Numbering Contract:** Auto-generated `TC` IDs (`TC001`, `TC002`, ...) reset to `TC001` at the start of every `(module, area)` group and increment sequentially for each test execution row in that area unless explicitly provided via `@pytest.mark.xp(tc=...)` or `xp_info.tc`. `plugin.py` assigns them on the controller after sorting by collection order; `renderer.py` keeps the same fallback.
 6. **6-Column Table Geometry:** Every module table must maintain a strict 6-column grid (`Area`, `TC Name`, `Desc`, `ExecTime`, `Status`, `Comments`) where consecutive rows in the same `Area` merge vertically using `<td rowspan="N">`.
 
+7. **Playwright Traces:** Never import Playwright. On the teardown report, read `playwright_trace` user properties (fallback: `trace*.zip` in the `output_path` fixture folder), pass them as `report.xp_traces`, and append `TraceLog: <path>` lines (rendered with a bold label and italic path) to `FAIL` rows only. Paths are relative to the invocation folder. No copying, uploading or linking. Comments render newlines as `<br/>`, after escaping.
+
+8. **Pytester Runs:** Use `pytester.runpytest_subprocess()`. In-process runs fail when `pytest-playwright` 0.10.0 is installed (`nested soft assertion scopes are not supported`).
+
 ## Running Tests & Building
 ```bash
 python -m pip install -e .
