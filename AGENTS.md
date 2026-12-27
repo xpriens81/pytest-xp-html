@@ -8,8 +8,8 @@
 - `src/pytest_xp_html/__init__.py`: Package version string.
 - `src/pytest_xp_html/plugin.py`: CLI flags (`--xp-html`, `--xp-email`, `--xp-env`), `pytest.ini` options (`xp_env`, `xp_env_var`), environment resolution, 3-tier folder inference, `xp_info` fixture, and `XPReportCollector` hooks.
 - `src/pytest_xp_html/renderer.py`: Dual HTML renderers (`render_wize_html` for browser, `render_wize_email` for email clients).
-- `tests/test_xp_html.py`: Self-test suite verifying plugin behavior, environment resolution, folder inference, and `xp_info` hooks using `pytester`.
-- `tests/test_xp_html_file.py`: Structural DOM and 6-column table geometry tests (including `rowspan` alignment and inline-CSS email compliance) plus visual sample report generation.
+- `tests/folder/test_xp_html.py`: Self-test suite verifying plugin behavior, environment resolution, folder inference, and `xp_info` hooks using `pytester`.
+- `tests/params/test_xp_html_file.py`: Structural DOM and 6-column table geometry tests (including `rowspan` alignment and inline-CSS email compliance) plus visual sample report generation.
 
 ## Architectural Rules & Constraints
 1. **Zero Runtime Dependencies:** Do not add third-party dependencies beyond `pytest>=7.0.0`. Keep HTML generation pure Python (`html.escape` + string templates).
@@ -27,6 +27,8 @@
 7. **Playwright Traces:** Never import Playwright. On the teardown report, read `playwright_trace` user properties (fallback: `trace*.zip` in the `output_path` fixture folder), pass them as `report.xp_traces`, and append `TraceLog: <path>` lines (rendered with a bold label and italic path) to `FAIL` rows only. Paths are relative to the invocation folder. No copying, uploading or linking. Comments render newlines as `<br/>`, after escaping.
 
 8. **Pytester Runs:** Use `pytester.runpytest_subprocess()`. In-process runs fail when `pytest-playwright` 0.10.0 is installed (`nested soft assertion scopes are not supported`).
+
+9. **Statuses:** `PASS`, `FAIL`, `WARN` (from `xp_info.warn`), `INFO` (skipped, including xfail). Totals count tests, not rows. Never show `PASS` when nothing ran (`WARN`), on collection errors, or on an exit code other than 0 or 5 (`FAIL`).
 
 ## Running Tests & Building
 ```bash

@@ -27,6 +27,8 @@
 - **Parameterized Descriptions & Smart Comments:** Interpolates `{param}` values from `@pytest.mark.parametrize`, extracts `Expected: X, Got: Y` automatically on assertion failures, and supports custom notes via the `xp_info` fixture.
 - **Clickable Status URLs:** Turns `PASS`, `FAIL`, or `WARN` into a direct hyperlink whenever `xp_info.url` is provided.
 - **Playwright Trace Paths:** Failed tests show a `TraceLog:` path to their `trace.zip`. [See how it works](#trace-failures-straight-from-the-report).
+- **Result Totals:** Passed, Failed, Warnings and Skipped (`INFO`) counts in the header of both reports.
+- **No False Passes:** Collection errors and failed runs show `FAIL`. A run where no tests ran shows `WARN`.
 - **Parallel Runs:** Works with `pytest-xdist` (`pytest -n 4`), with the same row order and `TC` numbers as a serial run. `pytest-xdist` is optional.
 - **Automatic Environment Resolution:** Detects your target environment from CLI flags, `pytest.ini`, or standard CI/OS variables without redundant command-line arguments.
 
@@ -187,7 +189,7 @@ Contributions, bug reports, and feature requests are welcome!
    - Keep zero external runtime dependencies beyond `pytest>=7.0.0`.
    - Escape all user-provided values with `html.escape(...)`.
    - Preserve Outlook/Gmail inline-CSS table compatibility in `render_wize_email`.
-3. **Add Tests:** Add unit tests in `tests/test_xp_html.py` (plugin hooks/behavior) and structural DOM checks in `tests/test_xp_html_file.py` (HTML/email output).
+3. **Add Tests:** Add unit tests in `tests/folder/test_xp_html.py` (plugin hooks/behavior) and structural DOM checks in `tests/params/test_xp_html_file.py` (HTML/email output).
 4. **Use Conventional Commits:** Prefix commit messages with `feat:`, `fix:`, `docs:`, or `test:` so release changelogs generate cleanly.
 5. **Open a Pull Request:** Ensure `python -m pytest -v` passes across all tests before submitting your PR.
 

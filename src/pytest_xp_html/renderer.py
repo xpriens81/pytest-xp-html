@@ -13,13 +13,33 @@ _STATUS_CELL_STYLE = {
     "PASS": "color:#006100;font-weight:bold;background-color:#C6EFCE;",
     "FAIL": "color:#9C0006;font-weight:bold;background-color:#FFC7CE;",
     "WARN": "color:#9C6500;font-weight:bold;background-color:#FFEB9C;",
+    "INFO": "color:#1F4E79;font-weight:bold;background-color:#DDEBF7;",
 }
 
 _STATUS_TEXT_HEX = {
     "PASS": "#15803d",
     "FAIL": "#b91c1c",
     "WARN": "#b45309",
+    "INFO": "#1d4ed8",
 }
+
+_COUNT_LABELS = (("PASS", "Passed"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("INFO", "Skipped"))
+_SEVERITY = {"PASS": 0, "INFO": 1, "WARN": 2, "FAIL": 3}
+
+
+def _render_counts(results: List[dict]) -> str:
+    """Counts tests, not rows: a test with several rows takes its worst status."""
+    worst: Dict[object, str] = {}
+    for index, r in enumerate(results):
+        key = r.get("nodeid") or index
+        if _SEVERITY[r["status"]] >= _SEVERITY[worst.get(key, "PASS")]:
+            worst[key] = r["status"]
+    statuses = list(worst.values())
+    return " &nbsp;|&nbsp; ".join(
+        f'<span style="color:{_STATUS_TEXT_HEX[status]};font-weight:bold;">'
+        f'{label}: {statuses.count(status)}</span>'
+        for status, label in _COUNT_LABELS
+    )
 
 def _render_status_cell(status: str, url: str) -> str:
     safe_status = html.escape(status)
@@ -45,7 +65,8 @@ def _format_duration(seconds: float) -> str:
 def _overall_badge(statuses: List[str]) -> Tuple[str, str, str]:
     if "FAIL" in statuses:
         return "FAIL", "RED", "badge-red"
-    if "WARN" in statuses:
+    nothing_ran = all(s == "INFO" for s in statuses)  # also true when empty
+    if "WARN" in statuses or nothing_ran:
         return "WARN", "AMBER", "badge-amber"
     return "PASS", "GREEN", "badge-green"
 
@@ -147,7 +168,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str) 
         </div>
         """)
 
-    empty_msg = "<p>No test results recorded.</p>"
+    empty_msg = "<p>No test results recorded. No tests were run.</p>"
     body_sections = "".join(module_sections) if module_sections else empty_msg
 
     return f"""<!DOCTYPE html>
@@ -175,6 +196,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str) 
   .tc-cell, .time-cell, .status-cell {{ text-align: center; }}
   .status-pass {{ color: #006100; font-weight: bold; background: #C6EFCE; }}
   .status-fail {{ color: #9C0006; font-weight: bold; background: #FFC7CE; }}
+  .status-info {{ color: #1F4E79; font-weight: bold; background: #DDEBF7; }}
   .status-warn {{ color: #9C6500; font-weight: bold; background: #FFEB9C; }}
 </style>
 </head>
@@ -186,6 +208,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str) 
       Overall Execution Time: <strong>{total_time_str}</strong> &nbsp;|&nbsp;
       Overall Status: <span class="status-pill {badge_cls}">{color_word}</span>
     </div>
+    <div class="meta-bar" style="margin-top:8px;">{_render_counts(results)}</div>
   </div>
   {body_sections}
 </body>
@@ -261,7 +284,7 @@ def render_wize_email(results: List[dict], total_duration: float, env_name: str)
         </table>
         """)
 
-    empty_msg = "<p>No test results recorded.</p>"
+    empty_msg = "<p>No test results recorded. No tests were run.</p>"
     body_content = "".join(module_tables) if module_tables else empty_msg
 
     return f"""<!DOCTYPE html>
@@ -276,6 +299,7 @@ def render_wize_email(results: List[dict], total_duration: float, env_name: str)
           Overall Execution Time: <strong>{total_time_str}</strong> &nbsp;|&nbsp;
           Overall Status: <span style="background-color:{pill_bg};color:{pill_fg};padding:2px 10px;font-weight:bold;">{color_word}</span>
         </div>
+        <div style="font-size:14px;margin-top:8px;">{_render_counts(results)}</div>
       </td>
     </tr>
     <tr><td height="20"></td></tr>

@@ -269,7 +269,8 @@ class XPReportCollector:
             or (report.when == "setup" and report.outcome in ("failed", "skipped"))
             or (report.when == "teardown" and report.failed)
         )
-        if not is_terminal_phase:
+        # "rerun" is an unfinished attempt (pytest-rerunfailures), not a pass.
+        if not is_terminal_phase or report.outcome == "rerun":
             return
 
         marker = item.get_closest_marker("xp")
@@ -293,7 +294,9 @@ class XPReportCollector:
 
         if report.failed:
             status = "FAIL"
-        elif (ctx and ctx.is_warn) or report.skipped:
+        elif report.skipped:
+            status = "INFO"
+        elif ctx and ctx.is_warn:
             status = "WARN"
         else:
             status = "PASS"
@@ -303,8 +306,10 @@ class XPReportCollector:
             comment = _safe_format(raw_comment, params)
         elif status == "FAIL":
             comment = _extract_failure_comment(report.longrepr)
+        elif status == "INFO":
+            comment = "Test Skipped"
         elif status == "WARN":
-            comment = "Test Skipped" if report.skipped else "Executed with Warnings"
+            comment = "Executed with Warnings"
         else:
             comment = "Executed Successfully"
 
@@ -348,9 +353,31 @@ class XPReportCollector:
                     row["comments"] += "".join(f"\nTraceLog: {t}" for t in traces)
                     row["traced"] = True
 
+    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+        # A file that can't be imported has no tests to report, so add a row.
+        if not report.failed:
+            return
+        errors = [l[1:].strip() for l in str(report.longrepr).splitlines() if l.startswith("E ")]
+        self._add_failure(-1, "Collection", "Errors", report.nodeid,
+                          errors[-1] if errors else "Collection failed")
+
+    def _add_failure(self, order: float, module: str, area: str, desc: str, comment: str) -> None:
+        self.results.append({
+            "order": order, "module": module, "area": area, "tc": "",
+            "description": desc, "duration": 0, "status": "FAIL",
+            "comments": comment, "url": "",
+        })
+
+    @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
         if hasattr(session.config, "workerinput"):
             return
+
+        # 0 = passed, 5 = no tests collected. Anything else must not look green.
+        code = int(session.exitstatus)
+        if code not in (0, 5) and not any(r["status"] == "FAIL" for r in self.results):
+            self._add_failure(float("inf"), "Session", "Run", "Test run",
+                              f"Run ended with exit code {code}")
 
         # Parallel results arrive in completion order: sort, then number.
         self.results.sort(key=lambda r: r["order"])
