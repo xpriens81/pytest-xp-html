@@ -26,6 +26,7 @@
 - **Zero-Config Folder Inference:** Deduces `Module` and `Area` automatically from your `tests/` directory structure when `@pytest.mark.xp` is omitted.
 - **Parameterized Descriptions & Smart Comments:** Interpolates `{param}` values from `@pytest.mark.parametrize`, extracts `Expected: X, Got: Y` automatically on assertion failures, and supports custom notes via the `xp_info` fixture.
 - **Clickable Status URLs:** Turns `PASS`, `FAIL`, or `WARN` into a direct hyperlink whenever `xp_info.url` is provided.
+- **Playwright Trace Paths:** Failed tests show a `TraceLog:` path to their `trace.zip`. [See how it works](#trace-failures-straight-from-the-report).
 - **Parallel Runs:** Works with `pytest-xdist` (`pytest -n 4`), with the same row order and `TC` numbers as a serial run. `pytest-xdist` is optional.
 - **Automatic Environment Resolution:** Detects your target environment from CLI flags, `pytest.ini`, or standard CI/OS variables without redundant command-line arguments.
 
@@ -46,6 +47,44 @@ Generate a standalone browser HTML report, an email-ready HTML summary, or both:
 ```bash
 pytest --xp-html=reports/report.html --xp-email=reports/email.html --xp-env=UAT
 ```
+
+---
+
+## Trace Failures Straight From the Report
+
+Using [pytest-playwright](https://pypi.org/project/pytest-playwright/)? Each failed, traced test shows where its trace is, so you can go from the report to the Trace Viewer without searching through folders.
+
+> **Note:** trace paths work with the Python `pytest-playwright` plugin. Playwright scripts that record traces without it, and the Node.js Playwright Test runner, are not covered.
+
+<table>
+  <tr>
+    <td width="50%"><img src="https://github.com/xpriens81/pytest-xp-html/blob/main/assets/trace-report.png?raw=true" alt="Failed test row showing its TraceLog path" /></td>
+    <td width="50%"><img src="https://github.com/xpriens81/pytest-xp-html/blob/main/assets/trace-viewer.png?raw=true" alt="The same failure opened in Playwright Trace Viewer" /></td>
+  </tr>
+  <tr>
+    <td align="center"><em>1. The report shows where the trace is</em></td>
+    <td align="center"><em>2. <code>playwright show-trace</code> opens it</em></td>
+  </tr>
+</table>
+
+```bash
+pytest --tracing retain-on-failure --xp-html=reports/report.html
+```
+
+| Status | Comments |
+|---|---|
+| FAIL | Expected: 200, Got: 401<br/>**TraceLog:** *test-results/&lt;test-folder&gt;/trace.zip* |
+
+Copy the path and open it from the folder where you ran `pytest`:
+
+```bash
+playwright show-trace test-results/<test-folder>/trace.zip
+```
+
+- **No setup:** there are no extra plugin flags, and Playwright is not a dependency of `pytest-xp-html`.
+- **Failures only:** passing tests get no trace line.
+- **Browser and email reports:** both show the path, including with `pytest-xdist`.
+- **Nothing uploaded:** traces stay in `test-results`, so keep that folder if you need them later. A later run clears it.
 
 ---
 
