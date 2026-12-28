@@ -5,6 +5,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import pytest
+from .masking import MASK, env_secrets, is_sensitive, mask_text
 from .renderer import render_wize_email, render_wize_html
 
 _ACRONYMS = {
@@ -75,6 +76,41 @@ def _resolve_environment(config: pytest.Config) -> str:
     return "QA"
 
 
+def _write_notice(ns: object, notice: str) -> None:
+    env = getattr(ns, "xp_env", None) or "Unknown"
+    for path, render in (
+        (getattr(ns, "xp_html_path", None), render_wize_html),
+        (getattr(ns, "xp_email_path", None), render_wize_email),
+    ):
+        if not path:
+            continue
+        try:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            Path(path).write_text(render([], 0, env, notice=notice), encoding="utf-8")
+        except OSError:
+            pass  # never hide pytest's own error
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_load_initial_conftests(early_config: pytest.Config):
+    """Replace any old report first, so a run that dies early can't leave it behind."""
+    ns = early_config.known_args_namespace
+    skip = (
+        "PYTEST_XDIST_WORKER" in os.environ
+        or getattr(ns, "help", False)
+        or getattr(ns, "version", False)
+    )
+    if not skip:
+        _write_notice(ns, "The test run did not finish. Check the console or CI log for "
+                          "configuration, option or crash errors.")
+    outcome = yield
+    if not skip and outcome.excinfo:
+        error = outcome.excinfo[1]
+        cause = getattr(error, "cause", error)
+        reason = mask_text(f"{type(cause).__name__}: {cause}", env_secrets())
+        _write_notice(ns, f"pytest could not start. Check your conftest.py. {reason}")
+
+
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line(
         "markers",
@@ -110,6 +146,8 @@ class XPTestContext:
 
     def expect(self, expected: object, actual: object, label: str = "") -> None:
         prefix = f"{label} - " if label else ""
+        if is_sensitive(label):
+            expected, actual = MASK, MASK
         self.comment = f"{prefix}Expected: {expected}, Got: {actual}"
 
     def warn(self, message: str) -> None:
@@ -125,7 +163,7 @@ def xp_info(request: pytest.FixtureRequest) -> XPTestContext:
 
 
 def _truncate_param(val: object, max_len: int = 12) -> str:
-    text = str(val).strip()
+    text = mask_text(str(val)).strip()
     return text if len(text) <= max_len else f"{text[:max_len - 1]}…"
 
 
@@ -237,7 +275,7 @@ class XPReportCollector:
     ) -> None:
         self.html_path = Path(html_path) if html_path else None
         self.email_path = Path(email_path) if email_path else None
-        self.env_name = env_name
+        self.env_name = mask_text(env_name, env_secrets())
         self.results: List[dict] = []
         self.start_time = time.time()
         self._area_counters: Dict[Tuple[str, str], int] = defaultdict(int)
@@ -260,7 +298,7 @@ class XPReportCollector:
 
         # Traces are saved during teardown, after the test's row is created.
         if report.when == "teardown":
-            traces = _find_traces(item, report)
+            traces = [mask_text(t, env_secrets()) for t in _find_traces(item, report)]
             if traces:
                 report.xp_traces = traces
 
@@ -277,6 +315,14 @@ class XPReportCollector:
         kwargs = marker.kwargs if marker else {}
         params = dict(item.callspec.params) if hasattr(item, "callspec") else {}
         ctx: Optional[XPTestContext] = getattr(item, "_xp_ctx", None)
+
+        # Hide secret parameters before they are formatted or shortened.
+        secrets = env_secrets()
+        for name, value in list(params.items()):
+            if is_sensitive(name):
+                if len(str(value)) >= 4:
+                    secrets.add(str(value))
+                params[name] = MASK
 
         inferred_mod, inferred_area = _infer_module_and_area(item, item.config.rootpath)
 
@@ -313,6 +359,11 @@ class XPReportCollector:
         else:
             comment = "Executed Successfully"
 
+        module, area, explicit_tc, description, comment, resolved_url = (
+            mask_text(value, secrets)
+            for value in (module, area, explicit_tc, description, comment, resolved_url)
+        )
+
         # Custom report attributes are serialized from xdist workers to the controller.
         report.xp_row = {
             "nodeid": report.nodeid,
@@ -338,7 +389,7 @@ class XPReportCollector:
                 "module": "Crashed",
                 "area": "Worker",
                 "tc": "",
-                "description": report.nodeid,
+                "description": report.nodeid.split("[")[0],
                 "duration": 0,
                 "status": "FAIL",
                 "comments": "Worker crashed while running this test",
@@ -359,7 +410,7 @@ class XPReportCollector:
             return
         errors = [l[1:].strip() for l in str(report.longrepr).splitlines() if l.startswith("E ")]
         self._add_failure(-1, "Collection", "Errors", report.nodeid,
-                          errors[-1] if errors else "Collection failed")
+                          mask_text(errors[-1], env_secrets()) if errors else "Collection failed")
 
     def _add_failure(self, order: float, module: str, area: str, desc: str, comment: str) -> None:
         self.results.append({
