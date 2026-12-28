@@ -24,6 +24,12 @@ _STATUS_TEXT_HEX = {
 }
 
 _COUNT_LABELS = (("PASS", "Passed"), ("FAIL", "Failed"), ("WARN", "Warnings"), ("INFO", "Skipped"))
+_PILL_COLORS = {
+    "PASS": ("#C6EFCE", "#006100"),
+    "FAIL": ("#FFC7CE", "#9C0006"),
+    "WARN": ("#FFEB9C", "#9C6500"),
+    "INFO": ("#DDEBF7", "#1F4E79"),
+}
 _SEVERITY = {"PASS": 0, "INFO": 1, "WARN": 2, "FAIL": 3}
 
 
@@ -35,11 +41,18 @@ def _render_counts(results: List[dict]) -> str:
         if _SEVERITY[r["status"]] >= _SEVERITY[worst.get(key, "PASS")]:
             worst[key] = r["status"]
     statuses = list(worst.values())
-    return " &nbsp;|&nbsp; ".join(
-        f'<span style="color:{_STATUS_TEXT_HEX[status]};font-weight:bold;">'
-        f'{label}: {statuses.count(status)}</span>'
-        for status, label in _COUNT_LABELS
+    pills = [("#e2e8f0", "#0f172a", f"Total: {len(statuses)}")]
+    for status, label in _COUNT_LABELS:
+        background, color = _PILL_COLORS[status]
+        pills.append((background, color, f"{label}: {statuses.count(status)}"))
+    # Outlook desktop ignores rounded corners and shows these as coloured labels.
+    return " ".join(
+        f'<span style="display:inline-block;background-color:{background};color:{color};'
+        f'border-radius:12px;padding:3px 12px;margin:2px 4px 2px 0;font-weight:bold;">'
+        f'&nbsp;{text}&nbsp;</span>'
+        for background, color, text in pills
     )
+
 
 def _render_status_cell(status: str, url: str) -> str:
     safe_status = html.escape(status)
@@ -107,7 +120,7 @@ def _render_comment_cell(comment: str) -> str:
     return "<br/>".join(lines)
 
 
-def render_wize_html(results: List[dict], total_duration: float, env_name: str) -> str:
+def render_wize_html(results: List[dict], total_duration: float, env_name: str, notice: str = "") -> str:
     modules = _group_results(results)
     all_statuses = [r["status"] for r in results]
     overall_result, color_word, badge_cls = _overall_badge(all_statuses)
@@ -168,7 +181,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str) 
         </div>
         """)
 
-    empty_msg = "<p>No test results recorded. No tests were run.</p>"
+    empty_msg = f"<p>{html.escape(notice) or 'No test results recorded. No tests were run.'}</p>"
     body_sections = "".join(module_sections) if module_sections else empty_msg
 
     return f"""<!DOCTYPE html>
@@ -215,7 +228,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str) 
 </html>"""
 
 
-def render_wize_email(results: List[dict], total_duration: float, env_name: str) -> str:
+def render_wize_email(results: List[dict], total_duration: float, env_name: str, notice: str = "") -> str:
     """Outlook & Gmail compatible inline-CSS HTML email table layout."""
     modules = _group_results(results)
     all_statuses = [r["status"] for r in results]
@@ -284,7 +297,7 @@ def render_wize_email(results: List[dict], total_duration: float, env_name: str)
         </table>
         """)
 
-    empty_msg = "<p>No test results recorded. No tests were run.</p>"
+    empty_msg = f"<p>{html.escape(notice) or 'No test results recorded. No tests were run.'}</p>"
     body_content = "".join(module_tables) if module_tables else empty_msg
 
     return f"""<!DOCTYPE html>
