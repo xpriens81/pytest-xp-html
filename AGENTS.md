@@ -8,6 +8,8 @@
 - `src/pytest_xp_html/__init__.py`: Package version string.
 - `src/pytest_xp_html/plugin.py`: CLI flags (`--xp-html`, `--xp-email`, `--xp-env`), `pytest.ini` options (`xp_env`, `xp_env_var`), environment resolution, 3-tier folder inference, `xp_info` fixture, and `XPReportCollector` hooks.
 - `src/pytest_xp_html/renderer.py`: Dual HTML renderers (`render_wize_html` for browser, `render_wize_email` for email clients).
+- `src/pytest_xp_html/integrations/`: delivery channels. `__init__.py` holds `ReportSummary`; `smtp.py` sends email.
+- `tests/test_smtp.py`: SMTP tests against a fake server.
 - `tests/test_xp_html.py`: Self-test suite verifying plugin behavior, environment resolution, folder inference, and `xp_info` hooks using `pytester`.
 - `tests/test_xp_html_file.py`: Structural DOM and 6-column table geometry tests (including `rowspan` alignment and inline-CSS email compliance) plus visual sample report generation.
 
@@ -32,6 +34,8 @@
 
 10. **Secrets:** Every new output field must pass through `masking.mask_text`. Mask secret parameters before formatting or truncating. Masking is best effort.
 11. **Startup Failures:** `pytest_load_initial_conftests` writes a `WARN` notice to the report paths first, so stale reports never survive an early failure.
+
+12. **Integrations:** Each takes a `ReportSummary`, uses only the standard library, never changes the test result, prints masked errors, and is called only by the controller. Secrets come from environment variables only.
 
 ## Running Tests & Building
 ```bash

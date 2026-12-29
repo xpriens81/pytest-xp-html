@@ -31,9 +31,10 @@ _PILL_COLORS = {
     "INFO": ("#DDEBF7", "#1F4E79"),
 }
 _SEVERITY = {"PASS": 0, "INFO": 1, "WARN": 2, "FAIL": 3}
+DEFAULT_TITLE = "Automated Test Execution Report"
 
 
-def _render_counts(results: List[dict]) -> str:
+def count_tests(results: List[dict]) -> Dict[str, int]:
     """Counts tests, not rows: a test with several rows takes its worst status."""
     worst: Dict[object, str] = {}
     for index, r in enumerate(results):
@@ -41,10 +42,18 @@ def _render_counts(results: List[dict]) -> str:
         if _SEVERITY[r["status"]] >= _SEVERITY[worst.get(key, "PASS")]:
             worst[key] = r["status"]
     statuses = list(worst.values())
-    pills = [("#e2e8f0", "#0f172a", f"Total: {len(statuses)}")]
+    counts = {"total": len(statuses)}
+    for status, label in _COUNT_LABELS:
+        counts[label.lower()] = statuses.count(status)
+    return counts
+
+
+def _render_counts(results: List[dict]) -> str:
+    counts = count_tests(results)
+    pills = [("#e2e8f0", "#0f172a", f"Total: {counts['total']}")]
     for status, label in _COUNT_LABELS:
         background, color = _PILL_COLORS[status]
-        pills.append((background, color, f"{label}: {statuses.count(status)}"))
+        pills.append((background, color, f"{label}: {counts[label.lower()]}"))
     # Outlook desktop ignores rounded corners and shows these as coloured labels.
     return " ".join(
         f'<span style="display:inline-block;background-color:{background};color:{color};'
@@ -52,6 +61,10 @@ def _render_counts(results: List[dict]) -> str:
         f'&nbsp;{text}&nbsp;</span>'
         for background, color, text in pills
     )
+
+
+def overall_status(results: List[dict]) -> str:
+    return _overall_badge([r["status"] for r in results])[0]
 
 
 def _render_status_cell(status: str, url: str) -> str:
@@ -120,7 +133,10 @@ def _render_comment_cell(comment: str) -> str:
     return "<br/>".join(lines)
 
 
-def render_wize_html(results: List[dict], total_duration: float, env_name: str, notice: str = "") -> str:
+def render_wize_html(
+    results: List[dict], total_duration: float, env_name: str, notice: str = "",
+    title: str = DEFAULT_TITLE,
+) -> str:
     modules = _group_results(results)
     all_statuses = [r["status"] for r in results]
     overall_result, color_word, badge_cls = _overall_badge(all_statuses)
@@ -189,7 +205,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str, 
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Automated Test Execution Report - {overall_result}</title>
+<title>{html.escape(title)} - {overall_result}</title>
 <style>
   body {{ font-family: Arial, Helvetica, sans-serif; background: #f4f6f9; color: #1e293b; margin: 0; padding: 24px; }}
   .report-header {{ background: #E0D7CA; border: 1px solid #cbd5e1; border-radius: 6px; padding: 16px 20px; margin-bottom: 24px; }}
@@ -215,7 +231,7 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str, 
 </head>
 <body>
   <div class="report-header">
-    <h1>Automated Test Execution Report - {overall_result}</h1>
+    <h1>{html.escape(title)} - {overall_result}</h1>
     <div class="meta-bar">
       Environment: <strong>{html.escape(env_name)}</strong> &nbsp;|&nbsp;
       Overall Execution Time: <strong>{total_time_str}</strong> &nbsp;|&nbsp;
@@ -228,13 +244,13 @@ def render_wize_html(results: List[dict], total_duration: float, env_name: str, 
 </html>"""
 
 
-def render_wize_email(results: List[dict], total_duration: float, env_name: str, notice: str = "") -> str:
+def render_wize_email(
+    results: List[dict], total_duration: float, env_name: str, notice: str = "",
+    title: str = DEFAULT_TITLE,
+) -> str:
     """Outlook & Gmail compatible inline-CSS HTML email table layout."""
     modules = _group_results(results)
-    all_statuses = [r["status"] for r in results]
-    overall_result, color_word, _ = _overall_badge(all_statuses)
     total_time_str = _format_duration(total_duration)
-    pill_bg, pill_fg = _HEX_COLORS[color_word]
 
     module_tables: List[str] = []
     for mod_name, areas in modules.items():
@@ -300,19 +316,30 @@ def render_wize_email(results: List[dict], total_duration: float, env_name: str,
     empty_msg = f"<p>{html.escape(notice) or 'No test results recorded. No tests were run.'}</p>"
     body_content = "".join(module_tables) if module_tables else empty_msg
 
+    return _email_page(results, total_time_str, env_name, title, body_content)
+
+
+def _email_page(
+    results: List[dict], total_time_str: str, env_name: str, title: str,
+    body_content: str, did_not_start: bool = False,
+) -> str:
+    overall_result, color_word, _ = _overall_badge([r["status"] for r in results])
+    pill_bg, pill_fg = _HEX_COLORS[color_word]
+    timing = "" if did_not_start else f"Overall Execution Time: <strong>{total_time_str}</strong> &nbsp;|&nbsp;"
+    counts = "" if did_not_start else f'<div style="font-size:14px;margin-top:8px;">{_render_counts(results)}</div>'
     return f"""<!DOCTYPE html>
 <html>
 <body bgcolor="#f4f6f9" style="margin:0;padding:20px;background-color:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#1e293b;">
   <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:960px;margin:0 auto;">
     <tr>
       <td bgcolor="#ffffff" style="background-color:#E0D7CA;border:1px solid #cbd5e1;border-radius:8px;padding:16px 20px;">
-        <h2 style="margin:0 0 8px 0;font-size:19px;color:#0f172a;">Automated Test Execution Report - {overall_result}</h2>
+        <h2 style="margin:0 0 8px 0;font-size:19px;color:#0f172a;">{html.escape(title)} - {overall_result}</h2>
         <div style="font-size:14px;color:#334155;">
           Environment: <strong>{html.escape(env_name)}</strong> &nbsp;|&nbsp;
-          Overall Execution Time: <strong>{total_time_str}</strong> &nbsp;|&nbsp;
+          {timing}
           Overall Status: <span style="background-color:{pill_bg};color:{pill_fg};padding:2px 10px;font-weight:bold;">{color_word}</span>
         </div>
-        <div style="font-size:14px;margin-top:8px;">{_render_counts(results)}</div>
+        {counts}
       </td>
     </tr>
     <tr><td height="20"></td></tr>
@@ -324,3 +351,22 @@ def render_wize_email(results: List[dict], total_duration: float, env_name: str,
   </table>
 </body>
 </html>"""
+
+def render_email_summary(
+    results: List[dict], total_duration: float, env_name: str, notice: str = "",
+    title: str = DEFAULT_TITLE,
+) -> Tuple[str, str]:
+    """Header-only email body as (html, plain text). A notice means the run did not start."""
+    total_time_str = _format_duration(total_duration)
+    status = overall_status(results)
+    lines = [f"{title} - {status}", f"Environment: {env_name}"]
+    if notice:
+        lines.append(notice)
+    else:
+        counts = count_tests(results)
+        lines.append(f"Overall Execution Time: {total_time_str}")
+        lines.append(" | ".join(f"{name.capitalize()}: {value}" for name, value in counts.items()))
+    lines.append("The full report is attached.")
+    paragraphs = "".join(f"<p>{html.escape(line)}</p>" for line in ([notice] if notice else []) + lines[-1:])
+    body = _email_page(results, total_time_str, env_name, title, paragraphs, did_not_start=bool(notice))
+    return body, "\n".join(lines) + "\n"

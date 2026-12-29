@@ -28,7 +28,12 @@ def is_sensitive(name: object) -> bool:
 
 def env_secrets() -> set:
     """Values of environment variables whose names look secret."""
-    return {v for k, v in os.environ.items() if is_sensitive(k) and len(v) >= 6}
+    secrets = {v for k, v in os.environ.items() if is_sensitive(k) and len(v) >= 6}
+    # Mask a short SMTP password too.
+    password = os.environ.get("XP_SMTP_PASSWORD", "")
+    if len(password) >= 3:
+        secrets.add(password)
+    return secrets
 
 
 def mask_text(text: str, secrets: Iterable[str] = ()) -> str:

@@ -1,12 +1,23 @@
 import os
 import re
+import socket
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 import pytest
+from .integrations import ReportSummary, smtp
+from .integrations.smtp import SmtpSettings, split_addresses
 from .masking import MASK, env_secrets, is_sensitive, mask_text
-from .renderer import render_wize_email, render_wize_html
+from .renderer import (
+    DEFAULT_TITLE,
+    count_tests,
+    overall_status,
+    render_email_summary,
+    render_wize_email,
+    render_wize_html,
+)
 
 _ACRONYMS = {
     "ui", "api", "db", "sql", "sso", "jwt",
@@ -54,9 +65,128 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default="",
     )
 
+    for name, help_text in (
+        ("xp_report_title", "Report title, used in reports and the email subject."),
+        ("xp_smtp_server", "SMTP server. Email is sent when this and a recipient are set."),
+        ("xp_smtp_port", "SMTP port (default 25)."),
+        ("xp_smtp_from", "Sender address."),
+        ("xp_smtp_to", "Recipients, comma-separated."),
+        ("xp_smtp_cc", "CC recipients, comma-separated."),
+        ("xp_smtp_subject", "Subject template: {env} {status} {title} {total} {failed} "
+                            "{passed} {warnings} {skipped}."),
+        ("xp_smtp_on", "true (default) or false, to switch email sending off."),
+    ):
+        flag = "--" + name.replace("_", "-")
+        group.addoption(flag, action="store", dest=name, default=None, help=help_text)
+        parser.addini(name, help_text, default="")
 
-def _resolve_environment(config: pytest.Config) -> str:
-    cli_env = config.getoption("xp_env")
+    only_help = "Send email only when the overall status is FAIL, or the run did not start."
+    group.addoption("--xp-smtp-only-on-failure", action="store_true",
+                    dest="xp_smtp_only_on_failure", default=False, help=only_help)
+    parser.addini("xp_smtp_only_on_failure", only_help, type="bool", default=False)
+
+
+def _warn(message: str) -> None:
+    # A printed line, not warnings.warn: -W error must not turn this into a failure.
+    sys.stderr.write(f"\npytest-xp-html: {mask_text(message, env_secrets())}\n")
+
+
+def _option(config: pytest.Config, ns: object, name: str) -> str:
+    """Command line first, then the ini file."""
+    value = getattr(ns, name, None) or config.getini(name)
+    return str(value or "").strip()
+
+
+def _report_title(config: pytest.Config, ns: object) -> str:
+    return mask_text(_option(config, ns, "xp_report_title"), env_secrets()) or DEFAULT_TITLE
+
+
+def _smtp_settings(config: pytest.Config, ns: object) -> Optional[SmtpSettings]:
+    """Returns None when email is not configured or is switched off."""
+    switch = _option(config, ns, "xp_smtp_on").lower() or "true"
+    server = _option(config, ns, "xp_smtp_server")
+    to = split_addresses(_option(config, ns, "xp_smtp_to"))
+    if switch in ("false", "0", "no", "off") or not (server or to):
+        return None
+    if switch not in ("true", "1", "yes", "on"):
+        _warn("email not sent: --xp-smtp-on must be true or false")
+        return None
+    if not (server and to):
+        _warn("email not sent: both an SMTP server and a recipient are needed")
+        return None
+    port = _option(config, ns, "xp_smtp_port") or "25"
+    try:
+        # isdigit() alone accepts characters such as "²" that int() rejects.
+        port_number = int(port) if port.isdigit() else None
+    except ValueError:
+        port_number = None
+    if port_number is None:
+        _warn("email not sent: SMTP port must be a number")
+        return None
+    user = os.getenv("XP_SMTP_USER", "")
+    sender = _option(config, ns, "xp_smtp_from") or (
+        user if "@" in user else f"pytest-xp-html@{socket.getfqdn()}"
+    )
+    return SmtpSettings(
+        server=server,
+        port=port_number,
+        sender=sender,
+        to=to,
+        cc=split_addresses(_option(config, ns, "xp_smtp_cc")),
+        user=user,
+        password=os.getenv("XP_SMTP_PASSWORD", ""),
+        subject=mask_text(_option(config, ns, "xp_smtp_subject"), env_secrets()),
+        only_on_failure=bool(getattr(ns, "xp_smtp_only_on_failure", False)
+                             or config.getini("xp_smtp_only_on_failure")),
+    )
+
+
+def _send_email(
+    settings: SmtpSettings, results: List[dict], duration: float,
+    env_name: str, title: str, notice: str = "",
+) -> None:
+    """Never raises: a failed email must not change the test result."""
+    try:
+        status = overall_status(results)
+        if settings.only_on_failure and status != "FAIL" and not notice:
+            return
+        body_html, body_text = render_email_summary(results, duration, env_name, notice, title)
+        summary = ReportSummary(
+            title=title, env_name=env_name, status=status,
+            counts=count_tests(results), body_html=body_html, body_text=body_text,
+            report_html=render_wize_html(results, duration, env_name, notice, title),
+            did_not_start=bool(notice),
+        )
+        refused = smtp.send(summary, settings)
+        if refused:
+            _warn(f"email refused for: {', '.join(refused)}")
+        else:
+            _warn(f"report emailed to {len(settings.to) + len(settings.cc)} recipient(s)")
+    except Exception as error:
+        secrets = env_secrets() | ({settings.password} if settings.password else set())
+        _warn("email not sent: " + mask_text(f"{type(error).__name__}: {error}", secrets))
+
+
+def _send_startup_email(config: pytest.Config, ns: object, reason: str) -> None:
+    try:
+        settings = _smtp_settings(config, ns)
+        if not settings:
+            return
+        env_name = mask_text(_resolve_environment(config, getattr(ns, "xp_env", None)), env_secrets())
+        title = _report_title(config, ns)
+    except Exception as error:
+        _warn(f"email not sent: {type(error).__name__}")
+        return
+    _send_email(settings, [], 0, env_name, title, notice=reason)
+
+
+def _skip_startup(ns: object) -> bool:
+    return "PYTEST_XDIST_WORKER" in os.environ or any(
+        getattr(ns, name, False) for name in ("help", "version", "collectonly")
+    )
+
+
+def _resolve_environment(config: pytest.Config, cli_env: Optional[str]) -> str:
     if cli_env:
         return cli_env.strip()
 
@@ -76,7 +206,7 @@ def _resolve_environment(config: pytest.Config) -> str:
     return "QA"
 
 
-def _write_notice(ns: object, notice: str) -> None:
+def _write_notice(ns: object, notice: str, title: str = DEFAULT_TITLE) -> None:
     env = getattr(ns, "xp_env", None) or "Unknown"
     for path, render in (
         (getattr(ns, "xp_html_path", None), render_wize_html),
@@ -86,7 +216,7 @@ def _write_notice(ns: object, notice: str) -> None:
             continue
         try:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
-            Path(path).write_text(render([], 0, env, notice=notice), encoding="utf-8")
+            Path(path).write_text(render([], 0, env, notice=notice, title=title), encoding="utf-8")
         except OSError:
             pass  # never hide pytest's own error
 
@@ -100,15 +230,48 @@ def pytest_load_initial_conftests(early_config: pytest.Config):
         or getattr(ns, "help", False)
         or getattr(ns, "version", False)
     )
+    title = DEFAULT_TITLE
     if not skip:
+        title = _report_title(early_config, ns)
         _write_notice(ns, "The test run did not finish. Check the console or CI log for "
-                          "configuration, option or crash errors.")
+                          "configuration, option or crash errors.", title)
     outcome = yield
     if not skip and outcome.excinfo:
         error = outcome.excinfo[1]
         cause = getattr(error, "cause", error)
         reason = mask_text(f"{type(cause).__name__}: {cause}", env_secrets())
-        _write_notice(ns, f"pytest could not start. Check your conftest.py. {reason}")
+        message = f"pytest could not start. Check your conftest.py. {reason}"
+        _write_notice(ns, message, title)
+        if not _skip_startup(ns):
+            _send_startup_email(early_config, ns, message)
+
+
+# pytest handles some startup errors itself and returns only an exit code.
+_internal_errors: List[BaseException] = []
+
+
+def pytest_internalerror(excinfo) -> None:
+    _internal_errors.append(excinfo.value)
+
+
+@pytest.hookimpl(hookwrapper=True, tryfirst=True)
+def pytest_cmdline_main(config: pytest.Config):
+    """Catches failures after conftest loading, such as an error in pytest_configure."""
+    _internal_errors.clear()
+    outcome = yield
+    listing = any(getattr(config.option, name, False) for name in ("help", "version", "collectonly"))
+    if getattr(config, "_xp_session_finished", False) or hasattr(config, "workerinput") or listing:
+        return
+    error = outcome.excinfo[1] if outcome.excinfo else None
+    if error is None:
+        if outcome.get_result() in (0, 5):
+            return
+        error = _internal_errors[0] if _internal_errors else None
+    if isinstance(error, KeyboardInterrupt):
+        return
+    detail = f"{type(error).__name__}: {error}" if error else "See the console or CI log."
+    _send_startup_email(config, config.option,
+                        mask_text(f"pytest could not start. {detail}", env_secrets()))
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -119,10 +282,18 @@ def pytest_configure(config: pytest.Config) -> None:
     html_path = config.getoption("xp_html_path")
     email_path = config.getoption("xp_email_path")
 
-    # Registered on xdist workers too: they build rows, the controller writes files.
-    if html_path or email_path:
-        env_name = _resolve_environment(config)
-        config._xp_reporter = XPReportCollector(html_path, email_path, env_name)
+    # Workers build rows only; the controller writes files and sends email.
+    smtp_settings = None
+    if not hasattr(config, "workerinput"):
+        smtp_settings = _smtp_settings(config, config.option)
+    # A worker needs the collector even though it has no SMTP settings of its own.
+    wants_email = any(_option(config, config.option, n) for n in ("xp_smtp_server", "xp_smtp_to"))
+    if html_path or email_path or wants_email:
+        env_name = _resolve_environment(config, config.getoption("xp_env"))
+        config._xp_reporter = XPReportCollector(
+            html_path, email_path, env_name,
+            _report_title(config, config.option), smtp_settings,
+        )
         config.pluginmanager.register(config._xp_reporter, "xp_reporter_instance")
 
 
@@ -272,7 +443,12 @@ class XPReportCollector:
         html_path: Optional[str],
         email_path: Optional[str],
         env_name: str,
+        title: str = DEFAULT_TITLE,
+        smtp_settings: Optional[SmtpSettings] = None,
     ) -> None:
+        self.title = title
+        self.smtp_settings = smtp_settings
+        self.interrupted = False
         self.html_path = Path(html_path) if html_path else None
         self.email_path = Path(email_path) if email_path else None
         self.env_name = mask_text(env_name, env_secrets())
@@ -404,6 +580,11 @@ class XPReportCollector:
                     row["comments"] += "".join(f"\nTraceLog: {t}" for t in traces)
                     row["traced"] = True
 
+    def pytest_keyboard_interrupt(self, excinfo) -> None:
+        # Session.Interrupted (collection errors) subclasses this, so match the exact type.
+        if excinfo.type is KeyboardInterrupt:
+            self.interrupted = True
+
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         # A file that can't be imported has no tests to report, so add a row.
         if not report.failed:
@@ -423,6 +604,7 @@ class XPReportCollector:
     def pytest_sessionfinish(self, session: pytest.Session, exitstatus: int) -> None:
         if hasattr(session.config, "workerinput"):
             return
+        session.config._xp_session_finished = True
 
         # 0 = passed, 5 = no tests collected. Anything else must not look green.
         code = int(session.exitstatus)
@@ -441,13 +623,21 @@ class XPReportCollector:
         if self.html_path:
             self.html_path.parent.mkdir(parents=True, exist_ok=True)
             self.html_path.write_text(
-                render_wize_html(self.results, total_duration, self.env_name),
+                render_wize_html(self.results, total_duration, self.env_name, title=self.title),
                 encoding="utf-8",
             )
 
         if self.email_path:
             self.email_path.parent.mkdir(parents=True, exist_ok=True)
             self.email_path.write_text(
-                render_wize_email(self.results, total_duration, self.env_name),
+                render_wize_email(self.results, total_duration, self.env_name, title=self.title),
                 encoding="utf-8",
             )
+
+        # These modes list or set up tests without running them.
+        listing_only = any(
+            session.config.getoption(name, False)
+            for name in ("collectonly", "showfixtures", "show_fixtures_per_test", "setuponly", "setupplan")
+        )
+        if self.smtp_settings and not (self.interrupted or listing_only):
+            _send_email(self.smtp_settings, self.results, total_duration, self.env_name, self.title)
