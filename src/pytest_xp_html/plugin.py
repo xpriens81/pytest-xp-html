@@ -88,7 +88,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 def _warn(message: str) -> None:
     # A printed line, not warnings.warn: -W error must not turn this into a failure.
-    sys.stderr.write(f"\npytest-xp-html: {message}\n")
+    sys.stderr.write(f"\npytest-xp-html: {mask_text(message, env_secrets())}\n")
 
 
 def _option(config: pytest.Config, ns: object, name: str) -> str:
@@ -109,14 +109,19 @@ def _smtp_settings(config: pytest.Config, ns: object) -> Optional[SmtpSettings]:
     if switch in ("false", "0", "no", "off") or not (server or to):
         return None
     if switch not in ("true", "1", "yes", "on"):
-        _warn(f"email not sent: --xp-smtp-on must be true or false, not {switch!r}")
+        _warn("email not sent: --xp-smtp-on must be true or false")
         return None
     if not (server and to):
         _warn("email not sent: both an SMTP server and a recipient are needed")
         return None
     port = _option(config, ns, "xp_smtp_port") or "25"
-    if not port.isdigit():
-        _warn(f"email not sent: SMTP port must be a number, not {port!r}")
+    try:
+        # isdigit() alone accepts characters such as "²" that int() rejects.
+        port_number = int(port) if port.isdigit() else None
+    except ValueError:
+        port_number = None
+    if port_number is None:
+        _warn("email not sent: SMTP port must be a number")
         return None
     user = os.getenv("XP_SMTP_USER", "")
     sender = _option(config, ns, "xp_smtp_from") or (
@@ -124,7 +129,7 @@ def _smtp_settings(config: pytest.Config, ns: object) -> Optional[SmtpSettings]:
     )
     return SmtpSettings(
         server=server,
-        port=int(port),
+        port=port_number,
         sender=sender,
         to=to,
         cc=split_addresses(_option(config, ns, "xp_smtp_cc")),
@@ -227,7 +232,7 @@ def pytest_load_initial_conftests(early_config: pytest.Config):
     )
     title = DEFAULT_TITLE
     if not skip:
-        title = mask_text(getattr(ns, "xp_report_title", None) or "", env_secrets()) or DEFAULT_TITLE
+        title = _report_title(early_config, ns)
         _write_notice(ns, "The test run did not finish. Check the console or CI log for "
                           "configuration, option or crash errors.", title)
     outcome = yield

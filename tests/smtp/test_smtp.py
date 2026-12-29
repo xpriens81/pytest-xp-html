@@ -6,6 +6,7 @@ from email import policy
 
 import pytest
 
+from pytest_xp_html import plugin
 from pytest_xp_html.integrations import ReportSummary, smtp
 
 pytest_plugins = ["pytester"]
@@ -19,8 +20,17 @@ class _Handler(socketserver.StreamRequestHandler):
 
     def handle(self):
         self.reply("220 test")
+        greeted = False
         for raw in self.rfile:
             command = raw[:4].upper()
+            if getattr(self.server, "helo_only", False):
+                if command == b"EHLO":
+                    self.reply("502 not implemented")
+                    continue
+                greeted = greeted or command == b"HELO"
+                if command == b"MAIL" and not greeted:
+                    self.reply("503 send HELO first")
+                    continue
             if command == b"DATA":
                 self.reply("354 go")
                 lines = []
@@ -136,7 +146,7 @@ def test_login_after_starttls(monkeypatch):
         def __init__(self, *args, **kwargs): pass
         def __enter__(self): return self
         def __exit__(self, *args): return False
-        def ehlo(self): pass
+        def ehlo_or_helo_if_needed(self): pass
         def has_extn(self, name): return True
         def starttls(self, context): calls.append("starttls")
         def login(self, user, password): calls.append("login")
@@ -160,3 +170,37 @@ def test_attachment_name():
     assert smtp.attachment_name(default, when) == "UAT_test_execution_report-2026-12-29_14-30-05.html"
     custom = ReportSummary("Nightly / Smoke", "QA", "PASS")
     assert smtp.attachment_name(custom, when) == "QA_Nightly_Smoke-2026-12-29_14-30-05.html"
+
+
+@pytest.mark.parametrize("option", ["--xp-smtp-port", "--xp-smtp-on"])
+@pytest.mark.parametrize("password", ["S3cret-Pw", "a\\b'Cd"], ids=["mixed-case", "escaped-by-repr"])
+def test_rejected_option_does_not_leak_password(pytester, monkeypatch, option, password):
+    monkeypatch.setenv("XP_SMTP_PASSWORD", password)
+    pytester.makepyfile("def test_ok():\n    assert True\n")
+    result = pytester.runpytest_subprocess(
+        "--xp-smtp-server=127.0.0.1", "--xp-smtp-to=a@b.c", f"{option}={password}")
+    assert result.ret == 0
+    output = f"{result.stdout.str()}\n{result.stderr.str()}".lower()
+    assert "email not sent" in output
+    assert password.lower() not in output
+    assert repr(password).lower()[1:-1] not in output
+
+
+def test_warnings_are_masked(monkeypatch, capsys):
+    monkeypatch.setenv("XP_SMTP_PASSWORD", "S3cret-Pw")
+    plugin._warn("rejected value S3cret-Pw")
+    assert capsys.readouterr().err.strip() == "pytest-xp-html: rejected value ****"
+
+
+def test_falls_back_to_helo(server):
+    server.helo_only = True
+    smtp.send(ReportSummary("T", "UAT", "PASS"), _settings(server.server_address[1]))
+    assert len(server.messages) == 1
+
+
+def test_startup_report_uses_ini_title(pytester):
+    pytester.makeini("[pytest]\nxp_report_title = Nightly Run\n")
+    pytester.makeconftest("raise RuntimeError('broken')")
+    report = pytester.path / "report.html"
+    assert pytester.runpytest_subprocess(f"--xp-html={report}").ret != 0
+    assert "<h1>Nightly Run - WARN</h1>" in report.read_text(encoding="utf-8")

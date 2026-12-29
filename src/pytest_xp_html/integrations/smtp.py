@@ -87,10 +87,10 @@ def send(summary: ReportSummary, settings: SmtpSettings) -> List[str]:
         client = smtplib.SMTP(settings.server, settings.port, timeout=TIMEOUT_SECONDS)
         encrypted = False
     with client:
-        client.ehlo()
+        client.ehlo_or_helo_if_needed()
         if not encrypted and client.has_extn("starttls"):
             client.starttls(context=context)
-            client.ehlo()
+            client.ehlo_or_helo_if_needed()
             encrypted = True
         if settings.user and settings.password:
             if not encrypted:
