@@ -13,5 +13,6 @@ test-results/
 PROMPT*.md
 prompt*.md
 git-commit.md
+pytest.ini
 phase-upgrade-plan.md
 pytester-output.txt

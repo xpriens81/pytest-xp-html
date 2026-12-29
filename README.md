@@ -32,6 +32,7 @@
 - **Startup Failures:** If pytest cannot start, the old report is replaced with a `WARN` report explaining why.
 - **No False Passes:** Collection errors and failed runs show `FAIL`. A run where no tests ran shows `WARN`.
 - **Parallel Runs:** Works with `pytest-xdist` (`pytest -n 4`), with the same row order and `TC` numbers as a serial run. `pytest-xdist` is optional.
+- **Email Delivery:** Sends the report over SMTP. [Setup](#email-the-report-smtp).
 - **Automatic Environment Resolution:** Detects your target environment from CLI flags, `pytest.ini`, or standard CI/OS variables without redundant command-line arguments.
 
 ---
@@ -51,6 +52,42 @@ Generate a standalone browser HTML report, an email-ready HTML summary, or both:
 ```bash
 pytest --xp-html=reports/report.html --xp-email=reports/email.html --xp-env=UAT
 ```
+
+---
+
+## Email the Report (SMTP)
+
+Email is sent when both a server and a recipient are set:
+
+```bash
+pytest --xp-smtp-server=smtp.example.com --xp-smtp-to=qa@example.com,dev@example.com
+```
+
+The body shows the header (title, environment, time, status and totals). The full HTML report is attached as `{env}_test_execution_report-{date}_{time}.html`; a custom report title replaces `test_execution_report`. Trace files are not sent.
+
+| Flag (and `pytest.ini` name) | Default | Purpose |
+|---|---|---|
+| `--xp-smtp-server` (`xp_smtp_server`) | none | SMTP server |
+| `--xp-smtp-port` (`xp_smtp_port`) | `25` | `465` uses implicit TLS |
+| `--xp-smtp-from` (`xp_smtp_from`) | `XP_SMTP_USER` if it is an address, else `pytest-xp-html@<host>` | Sender |
+| `--xp-smtp-to` (`xp_smtp_to`) | none | Recipients, comma-separated |
+| `--xp-smtp-cc` (`xp_smtp_cc`) | none | CC, comma-separated |
+| `--xp-smtp-on=true/false` (`xp_smtp_on`) | `true` | Switch sending off |
+| `--xp-smtp-only-on-failure` (`xp_smtp_only_on_failure`) | off | Send only for `FAIL` or a run that did not start |
+| `--xp-smtp-subject` (`xp_smtp_subject`) | see below | Subject template |
+| `--xp-report-title` (`xp_report_title`) | `Automated Test Execution Report` | Title in reports, email and subject |
+
+Default subject:
+
+```
+[{env}] - [{status}] - {title} - Total: {total} | Failed: {failed} | Passed: {passed} | Warnings: {warnings} | Skipped: {skipped}
+```
+
+**Login** is optional. Set `XP_SMTP_USER` and `XP_SMTP_PASSWORD` as environment variables. STARTTLS is used when the server offers it, the certificate is checked, and a password is never sent unencrypted.
+
+**Startup failures** (for example a broken `conftest.py`) are emailed with the subject `... - Run did not start`. Errors that happen before the plugin can read its options, such as an unknown command-line flag, and killed processes send nothing.
+
+No email is sent after Ctrl+C or for `--collect-only`. A failed send prints a message and does not change the test result.
 
 ---
 
