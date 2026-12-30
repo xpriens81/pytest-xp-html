@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pytest-xp-html: pytest HTML reports with email-ready summaries</title>
+<meta name="description" content="A free pytest plugin that creates color-coded HTML test reports and email-ready summaries, grouped by module and area.">
+<link rel="canonical" href="https://xpriens81.github.io/pytest-xp-html/">
+<!-- Paste the Google Search Console verification tag on the next line -->
+<style>
+:root{color-scheme:light;--bg:#fff;--fg:#1a2904;--band:#e0d7ca;--code:#f2efe9;--line:#cbd5e1}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#141a0e;--fg:#eef1e8;--band:#2b3320;--code:#222a19;--line:#46523a}}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 Verdana,Geneva,sans-serif}
+header{background:var(--band);padding:40px 20px}
+header>div,main{max-width:760px;margin:0 auto}
+main{padding:0 20px 48px}
+h1{font-size:2rem;line-height:1.25;margin:0 0 12px}
+h2{font-size:1.25rem;margin:40px 0 8px;border-bottom:3px solid var(--line);padding-bottom:4px}
+a{color:inherit}
+pre{background:var(--code);padding:14px;overflow-x:auto;border-radius:6px;font-size:14px}
+img{max-width:100%;height:auto;margin-top:24px;border:1px solid var(--line)}
+.status span{display:inline-block;padding:2px 10px;margin-right:6px;font-weight:bold;color:#fff}
+</style>
+</head>
+<body>
+<header><div>
+<h1>pytest-xp-html: pytest HTML reports your whole team can read</h1>
+<p>A free pytest plugin that groups results by module and area, in a browser report and an email-ready summary.</p>
+<p class="status"><span style="background:#15803d">PASS</span><span style="background:#b91c1c">FAIL</span><span style="background:#b45309">WARN</span></p>
+<p><a href="https://github.com/xpriens81/pytest-xp-html">Source on GitHub</a> and <a href="https://pypi.org/project/pytest-xp-html/">package on PyPI</a></p>
+</div></header>
+<main>
+<img src="https://raw.githubusercontent.com/xpriens81/pytest-xp-html/main/assets/report-preview.png" alt="pytest-xp-html report showing test results grouped by module and area">
+<h2>Install and run</h2>
+<pre><code>pip install pytest-xp-html
+pytest --xp-html=reports/report.html --xp-email=reports/email.html --xp-env=UAT</code></pre>
+<h2>Email the report</h2>
+<p>Send the full report as an attachment over SMTP:</p>
+<pre><code>pytest --xp-smtp-server=smtp.example.com --xp-smtp-to=qa@example.com</code></pre>
+<p>Set <code>XP_SMTP_USER</code> and <code>XP_SMTP_PASSWORD</code> as environment variables if your server requires a login.</p>
+<h2>What you get</h2>
+<ul>
+<li>Totals for passed, failed, warnings and skipped tests.</li>
+<li>Results grouped by module and area, inferred from your test folders.</li>
+<li>HTML summaries designed for Outlook and Gmail.</li>
+<li>Playwright trace paths on failed tests.</li>
+<li>Support for parallel runs with pytest-xdist.</li>
+<li>No runtime dependencies beyond pytest.</li>
+</ul>
+<h2>Describe a test</h2>
+<pre><code>import pytest
+
+@pytest.mark.xp(module="API", area="Orders", desc="Create order")
+def test_create_order():
+    assert True</code></pre>
+<h2>License</h2>
+<p>GPL-3.0-or-later.</p>
+</main>
+</body>
+</html>
